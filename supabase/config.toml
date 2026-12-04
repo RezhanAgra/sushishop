@@ -1,0 +1,7 @@
+# Minimal Supabase CLI config for this project.
+# Link to your cloud project with: supabase link --project-ref <your-ref>
+project_id = "tokyo-sushi"
+
+[functions.midtrans-webhook]
+# Midtrans calls this endpoint directly, without a Supabase token.
+verify_jwt = false

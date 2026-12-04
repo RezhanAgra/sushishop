@@ -7,6 +7,8 @@ import 'package:sushishop/Front-end/models/shop.dart';
 import 'package:sushishop/Front-end/pages/food_details_page.dart';
 import 'package:sushishop/Front-end/pages/menu_page.dart';
 
+import 'fake_repository.dart';
+
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
@@ -16,7 +18,8 @@ void main() {
       );
 
   testWidgets('menu animates in and opens details via tap', (tester) async {
-    final shop = Shop();
+    final shop = Shop(FakeShopRepository());
+    await shop.load();
     await tester.pumpWidget(app(shop));
     // Entrance animations run; the floating image loops forever, so pump a
     // fixed time instead of pumpAndSettle.
@@ -30,7 +33,9 @@ void main() {
   });
 
   testWidgets('search with no match shows empty message', (tester) async {
-    await tester.pumpWidget(app(Shop()));
+    final shop = Shop(FakeShopRepository());
+    await shop.load();
+    await tester.pumpWidget(app(shop));
     await tester.pump(const Duration(seconds: 2));
     await tester.enterText(find.byType(TextField), 'zzz');
     await tester.pump();

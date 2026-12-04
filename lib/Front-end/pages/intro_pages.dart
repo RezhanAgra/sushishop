@@ -67,7 +67,8 @@ class IntroPages extends StatelessWidget {
             Mybutton(text: "Get Started"
             , onTap: () {
               //go to menu page
-              Navigator.pushNamed(context, '/menu_page');
+              // Replace the intro so "back" doesn't return to it.
+              Navigator.pushReplacementNamed(context, '/home');
             },),
           
           ],

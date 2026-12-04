@@ -1,5 +1,6 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sushishop/Front-end/components/food_image.dart';
 import 'package:sushishop/Front-end/components/button.dart';
 import 'package:provider/provider.dart';
 import 'package:sushishop/Front-end/models/food.dart';
@@ -85,10 +86,10 @@ class _FoodDetailsPagesState extends State<FoodDetailsPages> {
         children: [
           //image
           widget.heroTag == null
-              ? Image.asset(food.imagePath, height: 150)
+              ? FoodImage(food.imagePath, height: 150)
               : Hero(
                   tag: widget.heroTag!,
-                  child: Image.asset(food.imagePath, height: 150),
+                  child: FoodImage(food.imagePath, height: 150),
                 ),
 
           const SizedBox(height: 25),

@@ -1,4 +1,4 @@
-package com.example.sushishop
+package id.tokyosushi.app
 
 import io.flutter.embedding.android.FlutterActivity
 

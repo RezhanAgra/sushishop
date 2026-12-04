@@ -2,7 +2,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:sushishop/Front-end/components/button.dart';
+import 'package:sushishop/Front-end/components/food_image.dart';
 import 'package:sushishop/Front-end/models/shop.dart';
+import 'package:sushishop/Front-end/pages/checkout_page.dart';
 import 'package:sushishop/Front-end/theme/colors.dart';
 import 'package:sushishop/Front-end/utils/format.dart';
 
@@ -19,25 +21,10 @@ class CartPage extends StatelessWidget {
     );
   }
 
-  void _checkout(BuildContext context, Shop shop) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Order placed!'),
-        content: Text(
-          'Total: ${formatRupiah(shop.totalPrice)}\n\n'
-          'Payment & delivery are not available yet.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              shop.clearCart();
-              Navigator.pop(context);
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
+  void _checkout(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const CheckoutPage()),
     );
   }
 
@@ -78,7 +65,7 @@ class CartPage extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            Image.asset(item.food.imagePath, height: 50),
+                            FoodImage(item.food.imagePath, height: 50),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -130,15 +117,17 @@ class CartPage extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(25, 10, 25, 20),
                     child: Column(
                       children: [
+                        _summaryRow('Subtotal', formatRupiah(shop.subtotalPrice)),
+                        const SizedBox(height: 6),
                         if (shop.promoApplied) ...[
-                          _summaryRow('Subtotal', formatRupiah(shop.subtotalPrice)),
-                          const SizedBox(height: 6),
                           _summaryRow(
-                            'Promo ${Shop.promoPercent.round()}%',
+                            'Promo ${shop.voucherPercent}%',
                             formatRupiah(-shop.discount),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 6),
                         ],
+                        _summaryRow('Delivery', formatRupiah(shop.shippingFee)),
+                        const SizedBox(height: 10),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -163,7 +152,7 @@ class CartPage extends StatelessWidget {
                         const SizedBox(height: 15),
                         Mybutton(
                           text: 'Checkout',
-                          onTap: () => _checkout(context, shop),
+                          onTap: () => _checkout(context),
                         ),
                       ],
                     ),

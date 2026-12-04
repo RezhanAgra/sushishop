@@ -36,6 +36,8 @@ class AppDrawer extends StatelessWidget {
                 () => Navigator.pushNamed(context, '/cart_page')),
             _item(context, Icons.favorite, 'Favorites',
                 () => Navigator.pushNamed(context, '/favorites_page')),
+            _item(context, Icons.receipt_long, 'My Orders',
+                () => Navigator.pushNamed(context, '/orders_page')),
             _item(context, Icons.info_outline, 'About', () {
               showAboutDialog(
                 context: context,
@@ -47,8 +49,8 @@ class AppDrawer extends StatelessWidget {
               );
             }),
             const Spacer(),
-            _item(context, Icons.logout, 'Exit to Home',
-                () => Navigator.popUntil(context, (route) => route.isFirst)),
+            _item(context, Icons.person, 'Account',
+                () => Navigator.pushNamed(context, '/account_page')),
             const SizedBox(height: 10),
           ],
         ),

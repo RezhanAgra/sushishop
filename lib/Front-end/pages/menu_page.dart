@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:sushishop/Front-end/components/food_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:sushishop/Front-end/components/button.dart';
@@ -34,6 +35,44 @@ class MenuPageState extends State<MenuPage> {
   @override
   Widget build(BuildContext context) {
     final shop = context.watch<Shop>();
+
+    if (shop.menu.isEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.grey[300],
+        drawer: const AppDrawer(),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          foregroundColor: Colors.grey[900],
+          title: const Text('Tokyo Sushi'),
+        ),
+        body: Center(
+          child: shop.isLoading
+              ? const CircularProgressIndicator()
+              : Padding(
+                  padding: const EdgeInsets.all(25),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        shop.loadError ?? 'The menu is empty right now',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey[800]),
+                      ),
+                      const SizedBox(height: 15),
+                      FilledButton(
+                        style:
+                            FilledButton.styleFrom(backgroundColor: primaryColor),
+                        onPressed: shop.load,
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      );
+    }
+
     final foodMenu = shop.search(searchQuery);
     final popularFood = shop.menu.reduce(
       (a, b) => a.rating >= b.rating ? a : b,
@@ -87,7 +126,7 @@ class MenuPageState extends State<MenuPage> {
                     children: [
                       //promo message
                       Text(
-                        'Get ${Shop.promoPercent.round()}% promo',
+                        'Get ${Shop.bannerPercent}% promo',
                         style: GoogleFonts.dmSerifDisplay(
                           color: Colors.white,
                           fontSize: 20,
@@ -99,14 +138,14 @@ class MenuPageState extends State<MenuPage> {
                       //reedem button
                       Mybutton(
                         text: shop.promoApplied ? 'Redeemed' : 'Redeem',
-                        onTap: () {
-                          final redeemed = shop.redeemPromo();
-                          ScaffoldMessenger.of(context).showSnackBar(
+                        onTap: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final error = await shop.redeemPromo();
+                          messenger.showSnackBar(
                             SnackBar(
                               content: Text(
-                                redeemed
-                                    ? '${Shop.promoPercent.round()}% discount will be applied at checkout'
-                                    : 'Promo already redeemed',
+                                error ??
+                                    '${shop.voucherPercent}% discount will be applied at checkout',
                               ),
                             ),
                           );
@@ -236,10 +275,7 @@ class MenuPageState extends State<MenuPage> {
                         //image
                         Hero(
                           tag: 'popular-${popularFood.name}',
-                          child: Image.asset(
-                            popularFood.imagePath,
-                            height: 100,
-                          ),
+                          child: FoodImage(popularFood.imagePath, height: 100),
                         ),
 
                         const SizedBox(width: 20),

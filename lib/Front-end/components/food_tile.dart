@@ -1,5 +1,6 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sushishop/Front-end/components/food_image.dart';
 import 'package:sushishop/Front-end/models/food.dart';
 import 'package:sushishop/Front-end/components/animations.dart';
 import 'package:sushishop/Front-end/utils/format.dart';
@@ -18,7 +19,7 @@ class FoodTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = Image.asset(food.imagePath, height: 120);
+    final image = FoodImage(food.imagePath, height: 120);
     return PressableScale(
       onTap: onTap,
       child: Container(

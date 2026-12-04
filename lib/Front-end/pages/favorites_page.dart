@@ -1,5 +1,6 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sushishop/Front-end/components/food_image.dart';
 import 'package:provider/provider.dart';
 import 'package:sushishop/Front-end/models/shop.dart';
 import 'package:sushishop/Front-end/pages/food_details_page.dart';
@@ -43,7 +44,7 @@ class FavoritesPage extends StatelessWidget {
                   child: ListTile(
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    leading: Image.asset(food.imagePath, height: 50),
+                    leading: FoodImage(food.imagePath, height: 50),
                     title: Text(food.name,
                         style: GoogleFonts.dmSerifDisplay(fontSize: 18)),
                     subtitle: Text(formatRupiah(food.price)),

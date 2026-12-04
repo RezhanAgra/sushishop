@@ -1,8 +1,9 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sushishop/Front-end/models/food.dart';
+import 'package:sushishop/Front-end/models/order.dart';
+import 'package:sushishop/Front-end/services/shop_repository.dart';
 
 class CartItem {
   final Food food;
@@ -10,127 +11,178 @@ class CartItem {
 
   CartItem({required this.food, required this.quantity});
 
-  double get subtotal => food.price * quantity;
+  int get subtotal => food.price * quantity;
 }
 
 class Shop extends ChangeNotifier {
-  static const _cartKey = 'cart';
-  static const _favoritesKey = 'favorites';
-  static const _promoKey = 'promo_applied';
+  /// The voucher behind the "Redeem" button on the home banner.
+  static const bannerVoucherCode = 'TOKYO32';
+  static const bannerPercent = 32;
 
-  /// Discount given by the "Redeem" promo banner.
-  static const double promoPercent = 32;
+  final ShopRepository _repo;
 
-  final SharedPreferences? _prefs;
+  Shop(this._repo);
 
-  /// [prefs] is optional so the shop can run without storage (e.g. in tests).
-  Shop([this._prefs]) {
-    _load();
-  }
-
-  final List<Food> _menu = const [
-    Food(
-      name: 'Salmon Sushi',
-      rating: 4.9,
-      price: 45000,
-      imagePath: 'lib/Front-end/images/salmon_sushi.png',
-      description:
-          'Delicate slices of fresh Atlantic salmon drape elegantly over a pillow '
-          'of perfectly seasoned sushi rice. Its vibrant hue and buttery texture '
-          'promise an exquisite melt-in-your-mouth experience, paired with a '
-          'whisper of wasabi and a side of traditional pickled ginger.',
-    ),
-    Food(
-      name: 'Tuna',
-      rating: 4.8,
-      price: 50000,
-      imagePath: 'lib/Front-end/images/tuna.png',
-      description:
-          'Rich, ruby-red tuna sliced fresh and laid over hand-pressed sushi rice. '
-          'Clean, meaty and lightly sweet, it is a timeless classic that lets the '
-          'quality of the fish speak for itself.',
-    ),
-    Food(
-      name: 'Salmon Eggs',
-      rating: 4.7,
-      price: 55000,
-      imagePath: 'lib/Front-end/images/salmon_eggs.png',
-      description:
-          'Glistening ikura pearls crowned on crisp nori and seasoned rice. Each '
-          'bite bursts with a briny, savory flavor of the sea.',
-    ),
-    Food(
-      name: 'Sushi Platter',
-      rating: 4.9,
-      price: 120000,
-      imagePath: 'lib/Front-end/images/many_sushi.png',
-      description:
-          'A generous assortment of our chef\'s favorite nigiri and rolls, '
-          'perfect for sharing or for when you simply cannot choose just one.',
-    ),
-  ];
-
+  List<Food> _menu = [];
   final List<CartItem> _cart = [];
-  final Set<String> _favoriteNames = {};
-  bool _promoApplied = false;
+  final Set<String> _favoriteIds = {};
+  int _shippingFee = 0;
+  String? _voucherCode;
+  int _voucherPercent = 0;
+
+  bool _isLoading = false;
+  String? _loadError;
+
+  final _errors = StreamController<String>.broadcast();
+
+  /// Background failures (e.g. a cart change that did not reach the server),
+  /// meant to be shown as a snackbar.
+  Stream<String> get errors => _errors.stream;
+
+  /// Server writes run one at a time, in order, so fast taps can't race.
+  Future<void> _writeQueue = Future.value();
 
   List<Food> get menu => List.unmodifiable(_menu);
   List<CartItem> get cart => List.unmodifiable(_cart);
+  bool get isLoading => _isLoading;
+  String? get loadError => _loadError;
+
+  // ---------- Loading ----------
+
+  /// Loads the menu and the signed-in user's cart and favorites.
+  Future<void> load() async {
+    _isLoading = true;
+    _loadError = null;
+    notifyListeners();
+    try {
+      final results = await Future.wait([
+        _repo.fetchMenu(),
+        _repo.fetchShippingFee(),
+        _repo.fetchCart(),
+        _repo.fetchFavorites(),
+      ]);
+      _menu = results[0] as List<Food>;
+      _shippingFee = results[1] as int;
+      final savedCart = results[2] as Map<String, int>;
+      final byId = {for (final f in _menu) f.id: f};
+      _cart
+        ..clear()
+        ..addAll([
+          for (final e in savedCart.entries)
+            if (byId[e.key] != null)
+              CartItem(food: byId[e.key]!, quantity: e.value),
+        ]);
+      _favoriteIds
+        ..clear()
+        ..addAll((results[3] as Set<String>).where(byId.containsKey));
+    } on ShopException catch (e) {
+      _loadError = e.message;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Forgets the signed-in user's data (after sign-out).
+  void reset() {
+    _cart.clear();
+    _favoriteIds.clear();
+    _voucherCode = null;
+    _voucherPercent = 0;
+    notifyListeners();
+  }
+
+  void _write(Future<void> Function() action) {
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        await action();
+      } on ShopException catch (e) {
+        _errors.add(e.message);
+      }
+    });
+  }
 
   // ---------- Cart ----------
 
   int get totalItems => _cart.fold(0, (sum, item) => sum + item.quantity);
-  double get subtotalPrice => _cart.fold(0, (sum, item) => sum + item.subtotal);
-  double get discount =>
-      _promoApplied ? (subtotalPrice * promoPercent / 100).roundToDouble() : 0;
-  double get totalPrice => subtotalPrice - discount;
+  int get subtotalPrice => _cart.fold(0, (sum, item) => sum + item.subtotal);
+  int get shippingFee => _cart.isEmpty ? 0 : _shippingFee;
+
+  /// Preview only; the server computes the real discount at checkout.
+  int get discount => (subtotalPrice * _voucherPercent / 100).round();
+  int get totalPrice => subtotalPrice - discount + shippingFee;
+
+  int quantityOf(Food food) =>
+      _cart.where((i) => i.food == food).fold(0, (s, i) => s + i.quantity);
+
+  void _setQuantity(Food food, int quantity) {
+    final index = _cart.indexWhere((item) => item.food == food);
+    if (quantity <= 0) {
+      if (index != -1) _cart.removeAt(index);
+    } else if (index == -1) {
+      _cart.add(CartItem(food: food, quantity: quantity));
+    } else {
+      _cart[index].quantity = quantity;
+    }
+    notifyListeners();
+    _write(() => _repo.setCartQuantity(food.id, quantity));
+  }
 
   void addToCart(Food food, int quantity) {
     if (quantity <= 0) return;
-    final existing = _cart.where((item) => item.food == food);
-    if (existing.isNotEmpty) {
-      existing.first.quantity += quantity;
-    } else {
-      _cart.add(CartItem(food: food, quantity: quantity));
-    }
-    _changed();
-  }
-
-  void decreaseQuantity(Food food) {
-    final index = _cart.indexWhere((item) => item.food == food);
-    if (index == -1) return;
-    if (_cart[index].quantity > 1) {
-      _cart[index].quantity--;
-    } else {
-      _cart.removeAt(index);
-    }
-    _changed();
+    _setQuantity(food, (quantityOf(food) + quantity).clamp(1, 99));
   }
 
   void increaseQuantity(Food food) => addToCart(food, 1);
+  void decreaseQuantity(Food food) => _setQuantity(food, quantityOf(food) - 1);
+  void removeFromCart(Food food) => _setQuantity(food, 0);
 
-  void removeFromCart(Food food) {
-    _cart.removeWhere((item) => item.food == food);
-    _changed();
+  // ---------- Voucher ----------
+
+  String? get voucherCode => _voucherCode;
+  bool get promoApplied => _voucherCode != null;
+  int get voucherPercent => _voucherPercent;
+
+  /// Checks the banner voucher with the server. Returns an error message,
+  /// or null on success.
+  Future<String?> redeemPromo() async {
+    if (promoApplied) return 'Promo already applied';
+    try {
+      _voucherPercent = await _repo.checkVoucher(bannerVoucherCode);
+      _voucherCode = bannerVoucherCode;
+      notifyListeners();
+      return null;
+    } on ShopException catch (e) {
+      return e.message;
+    }
   }
 
-  /// Empties the cart after checkout; the promo is single-use.
-  void clearCart() {
+  // ---------- Checkout & orders ----------
+
+  /// Places the order on the server. The cart and voucher are cleared on
+  /// success. Throws [ShopException] with a readable message on failure.
+  Future<Order> placeOrder(CheckoutDetails details) async {
+    if (_cart.isEmpty) throw const ShopException('Your cart is empty');
+    await _writeQueue; // make sure the server has the latest cart first
+    final order = await _repo.placeOrder(
+      items: {for (final i in _cart) i.food.id: i.quantity},
+      details: details,
+      voucherCode: _voucherCode,
+    );
     _cart.clear();
-    _promoApplied = false;
-    _changed();
+    _voucherCode = null;
+    _voucherPercent = 0;
+    notifyListeners();
+    return order;
   }
 
-  // ---------- Promo ----------
+  Future<String> createPayment(Order order) => _repo.createPayment(order.id);
 
-  bool get promoApplied => _promoApplied;
+  Future<List<Order>> fetchOrders() => _repo.fetchOrders();
 
-  /// Returns false if the promo was already active.
-  bool redeemPromo() {
-    if (_promoApplied) return false;
-    _promoApplied = true;
-    _changed();
-    return true;
+  Future<void> deleteAccount() async {
+    await _repo.deleteAccount();
+    reset();
   }
 
   // ---------- Search ----------
@@ -143,58 +195,25 @@ class Shop extends ChangeNotifier {
 
   // ---------- Favorites ----------
 
-  bool isFavorite(Food food) => _favoriteNames.contains(food.name);
+  bool isFavorite(Food food) => _favoriteIds.contains(food.id);
 
   List<Food> get favorites =>
-      _menu.where((f) => _favoriteNames.contains(f.name)).toList();
+      _menu.where((f) => _favoriteIds.contains(f.id)).toList();
 
   void toggleFavorite(Food food) {
-    if (!_favoriteNames.remove(food.name)) _favoriteNames.add(food.name);
-    _changed();
-  }
-
-  // ---------- Storage ----------
-
-  void _changed() {
+    final nowFavorite = !_favoriteIds.remove(food.id);
+    if (nowFavorite) _favoriteIds.add(food.id);
     notifyListeners();
-    _save();
+    _write(() => _repo.setFavorite(food.id, nowFavorite));
   }
 
-  void _save() {
-    final prefs = _prefs;
-    if (prefs == null) return;
-    prefs.setString(
-      _cartKey,
-      jsonEncode({for (final item in _cart) item.food.name: item.quantity}),
-    );
-    prefs.setStringList(_favoritesKey, _favoriteNames.toList());
-    prefs.setBool(_promoKey, _promoApplied);
-  }
+  /// Waits until all pending server writes are done (used by tests).
+  @visibleForTesting
+  Future<void> get pendingWrites => _writeQueue;
 
-  void _load() {
-    final prefs = _prefs;
-    if (prefs == null) return;
-    final byName = {for (final f in _menu) f.name: f};
-
-    final rawCart = prefs.getString(_cartKey);
-    if (rawCart != null) {
-      try {
-        final decoded = jsonDecode(rawCart) as Map<String, dynamic>;
-        decoded.forEach((name, qty) {
-          final food = byName[name];
-          // Skip foods no longer on the menu and corrupt quantities.
-          if (food != null && qty is int && qty > 0) {
-            _cart.add(CartItem(food: food, quantity: qty));
-          }
-        });
-      } catch (_) {
-        // Corrupt data: start with an empty cart.
-      }
-    }
-
-    _favoriteNames.addAll(
-      (prefs.getStringList(_favoritesKey) ?? []).where(byName.containsKey),
-    );
-    _promoApplied = prefs.getBool(_promoKey) ?? false;
+  @override
+  void dispose() {
+    _errors.close();
+    super.dispose();
   }
 }
