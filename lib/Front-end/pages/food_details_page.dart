@@ -1,13 +1,20 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sushishop/Front-end/components/button.dart';
+import 'package:provider/provider.dart';
 import 'package:sushishop/Front-end/models/food.dart';
+import 'package:sushishop/Front-end/models/shop.dart';
 import 'package:sushishop/Front-end/theme/colors.dart';
+import 'package:sushishop/Front-end/utils/format.dart';
+import 'package:sushishop/Front-end/components/animations.dart';
 
 
 class FoodDetailsPages extends StatefulWidget {
   final Food food;
-  const FoodDetailsPages({super.key, required this.food});
+
+  /// Hero tag of the image tapped on the previous page, if any.
+  final Object? heroTag;
+  const FoodDetailsPages({super.key, required this.food, this.heroTag});
 
   @override
   State<FoodDetailsPages> createState() => _FoodDetailsPagesState();
@@ -16,13 +23,30 @@ class FoodDetailsPages extends StatefulWidget {
 class _FoodDetailsPagesState extends State<FoodDetailsPages> {
 
   //Quantity
-  int quantityCount = 0;
-  
+  int quantityCount = 1;
+
   //Decrement Quantity
   void decrementQuantity() {
     setState(() {
-      if (quantityCount > 0) quantityCount--;
+      if (quantityCount > 1) quantityCount--;
     });
+  }
+
+  //Add To Cart
+  void addToCart() {
+    context.read<Shop>().addToCart(widget.food, quantityCount);
+    // Capture these before popping: this page's context is gone afterwards.
+    final navigator = Navigator.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$quantityCount x ${widget.food.name} added to cart'),
+        action: SnackBarAction(
+          label: 'View Cart',
+          onPressed: () => navigator.pushNamed('/cart_page'),
+        ),
+      ),
+    );
+    navigator.pop();
   }
 
   //Increment Quantity
@@ -35,12 +59,22 @@ class _FoodDetailsPagesState extends State<FoodDetailsPages> {
   @override
   Widget build(BuildContext context) {
     final food = widget.food;
+    final isFavorite = context.watch<Shop>().isFavorite(food);
     return Scaffold(
       backgroundColor: Colors.grey[300],
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Colors.grey[900],
+        actions: [
+          IconButton(
+            onPressed: () => context.read<Shop>().toggleFavorite(food),
+            icon: AnimatedHeart(
+              isFavorite: isFavorite,
+              inactiveColor: Colors.grey[900]!,
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -50,7 +84,12 @@ class _FoodDetailsPagesState extends State<FoodDetailsPages> {
         padding: const EdgeInsets.symmetric(horizontal: 25),
         children: [
           //image
-          Image.asset(food.imageUrl, height: 150),
+          widget.heroTag == null
+              ? Image.asset(food.imagePath, height: 150)
+              : Hero(
+                  tag: widget.heroTag!,
+                  child: Image.asset(food.imagePath, height: 150),
+                ),
 
           const SizedBox(height: 25),
 
@@ -60,7 +99,7 @@ class _FoodDetailsPagesState extends State<FoodDetailsPages> {
               Icon(Icons.star, color: Colors.yellow[800]),
               const SizedBox(width: 5),
               Text(
-                food.rating,
+                food.rating.toString(),
                 style: TextStyle(
                   color: Colors.grey[600],
                   fontWeight: FontWeight.bold,
@@ -91,7 +130,7 @@ class _FoodDetailsPagesState extends State<FoodDetailsPages> {
 
             const SizedBox(height: 10),
 
-            Text("Delicate Slice, Fresh Atlantic Salmon drapes elegantly over a pillow of perfectly seasoned sushi rice. its vibrant hue and butterfly texture promise an exquisite melt-in-your-mouth experience. Paired with a whisper of wasabi and a side of traditional pickled ginger, our salmon is an ode to the purity and simplicity of authentic Japanese flavor. indulge in the ocean's bounty with each savory bite.",
+            Text(food.description,
               style: TextStyle(
                 color: Colors.grey[600],
                 fontWeight: FontWeight.bold,
@@ -112,9 +151,11 @@ class _FoodDetailsPagesState extends State<FoodDetailsPages> {
             padding: const EdgeInsets.fromLTRB(25, 10, 25, 20),
             child: Column(children: [
               // Price + Quantity
-                Row(children: [
-                  //Price 
-                    Text("\$${widget.food.price}", 
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                  //Price
+                    Text(formatRupiah(widget.food.price * quantityCount),
                     style: TextStyle(color: Colors.white, 
                     fontWeight: FontWeight.bold, 
                     fontSize: 18
@@ -168,7 +209,7 @@ class _FoodDetailsPagesState extends State<FoodDetailsPages> {
                 width: double.infinity,
                 child: Mybutton(
                   text: "Add To Cart",
-                  onTap: () {},
+                  onTap: addToCart,
                 ),
               ),
             ],),

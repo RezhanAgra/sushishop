@@ -1,18 +1,15 @@
 class Food {
   final String name;
-  final String rating;
-  final String price;
-  final String imageUrl;
+  final double rating;
+  final double price;
+  final String imagePath;
+  final String description;
 
-  Food({
+  const Food({
     required this.name,
     required this.rating,
     required this.price,
-    required this.imageUrl,
+    required this.imagePath,
+    required this.description,
   });
-
-  String get getName => name;
-  String get getRating => rating;
-  String get getPrice => price;
-  String get getImageUrl => imageUrl;
 }

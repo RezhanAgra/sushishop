@@ -1,197 +1,286 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import 'package:sushishop/Front-end/components/button.dart';
 import 'package:sushishop/Front-end/models/food.dart';
+import 'package:sushishop/Front-end/models/shop.dart';
 import 'package:sushishop/Front-end/theme/colors.dart';
 import 'package:sushishop/Front-end/components/food_tile.dart';
 import 'package:sushishop/Front-end/pages/food_details_page.dart';
+import 'package:sushishop/Front-end/components/app_drawer.dart';
+import 'package:sushishop/Front-end/utils/format.dart';
+import 'package:sushishop/Front-end/components/animations.dart';
+
 class MenuPage extends StatefulWidget {
   const MenuPage({super.key});
 
   @override
-  State <MenuPage> createState() =>  MenuPageState();
+  State<MenuPage> createState() => MenuPageState();
 }
 
 class MenuPageState extends State<MenuPage> {
+  String searchQuery = '';
 
-//Food Menu 
-List<Food> foodMenu = [
-  //Salmon Sushi
-  Food(
-    name: 'Salmon Sushi',
-    rating: '4.9',
-    price: '21.00',
-    imageUrl: 'lib/Front-end/images/salmon_sushi.png',
-  ),
-  
-  //Tuna Sushi
-  Food(
-    name: 'Tuna',
-    rating: '4.8',
-    price: '23.00',
-    imageUrl: 'lib/Front-end/images/tuna.png',
-  )
-];
-
-//navigate to fooditem details pages
-void navigateToFoodDetails(int index){
-  Navigator.push(context, MaterialPageRoute(builder: (context) => FoodDetailsPages(food: foodMenu[index]),),);
-}
+  //navigate to fooditem details pages
+  void navigateToFoodDetails(Food food, {Object? heroTag}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FoodDetailsPages(food: food, heroTag: heroTag),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final shop = context.watch<Shop>();
+    final foodMenu = shop.search(searchQuery);
+    final popularFood = shop.menu.reduce(
+      (a, b) => a.rating >= b.rating ? a : b,
+    );
+
     return Scaffold(
-    backgroundColor: Colors.grey[300],
-    appBar: AppBar(
-    
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      leading: Icon(
-        Icons.menu,
-        color: Colors.grey[900],
-        ),
-        title: Text('Tokyo Sushi', style: TextStyle(color: Colors.grey[900]),),
-    ),
-    body: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        //promo banner
-        Container(
-          decoration: BoxDecoration(
-            color: primaryColor,
-            borderRadius: BorderRadius.circular(20),
+      backgroundColor: Colors.grey[300],
+      drawer: const AppDrawer(),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: Icon(Icons.menu, color: Colors.grey[900]),
+            onPressed: () => Scaffold.of(context).openDrawer(),
           ),
-          margin: const EdgeInsets.symmetric(horizontal: 25),
-          padding: const EdgeInsets.symmetric(vertical: 25, horizontal: 30),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start, 
+        ),
+        title: Text('Tokyo Sushi', style: TextStyle(color: Colors.grey[900])),
+        actions: [
+          //cart button with item count
+          IconButton(
+            onPressed: () => Navigator.pushNamed(context, '/cart_page'),
+            icon: PopOnChange(
+              trigger: shop.totalItems,
+              child: Badge(
+                isLabelVisible: shop.totalItems > 0,
+                label: Text('${shop.totalItems}'),
+                child: Icon(Icons.shopping_cart, color: Colors.grey[900]),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 25),
+        children: [
+          //promo banner
+          FadeSlideIn(
+            child: Container(
+              decoration: BoxDecoration(
+                color: primaryColor,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              margin: const EdgeInsets.symmetric(horizontal: 25),
+              padding: const EdgeInsets.symmetric(vertical: 25, horizontal: 30),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  //promo message
-                  Text('Get 32% promo', style: GoogleFonts.dmSerifDisplay(color: Colors.white, fontSize: 20)),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      //promo message
+                      Text(
+                        'Get ${Shop.promoPercent.round()}% promo',
+                        style: GoogleFonts.dmSerifDisplay(
+                          color: Colors.white,
+                          fontSize: 20,
+                        ),
+                      ),
 
-                  const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                  //reedem button
-                  Mybutton(
-                    text: 'Redeem',
-                    onTap: () {},
+                      //reedem button
+                      Mybutton(
+                        text: shop.promoApplied ? 'Redeemed' : 'Redeem',
+                        onTap: () {
+                          final redeemed = shop.redeemPromo();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                redeemed
+                                    ? '${Shop.promoPercent.round()}% discount will be applied at checkout'
+                                    : 'Promo already redeemed',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+
+                  //Image
+                  Floating(
+                    child: Image.asset(
+                      'lib/Front-end/images/many_sushi.png',
+                      height: 100,
+                    ),
                   ),
                 ],
               ),
-
-                //Image
-                Image.asset(
-                  'lib/Front-end/images/many_sushi.png',
-                    height: 100,
+            ),
+          ),
+          const SizedBox(height: 25),
+          //search bar
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 100),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 25.0),
+              child: TextField(
+                onChanged: (value) => setState(() => searchQuery = value),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  border: OutlineInputBorder(
+                    borderSide: const BorderSide(color: Colors.white),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: const BorderSide(color: Colors.white),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: const BorderSide(color: Colors.white),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  hintText: "Search Here...",
                 ),
-            
-            ],
-          ),
-        ),
-         const SizedBox(height: 25),
-        //search bar
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 25.0),
-          child: TextField(
-            decoration: InputDecoration(
-              border: OutlineInputBorder(
-                borderSide: BorderSide(color: Colors.white),
-                borderRadius: BorderRadius.circular(20),
               ),
-              focusedBorder: OutlineInputBorder(
-                borderSide: BorderSide(color: Colors.white),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderSide: BorderSide(color: Colors.white),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              hintText: "Search Here...",
             ),
           ),
-        ),
-        
-        const SizedBox(height: 25),
-        //menu list 
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 25.0),
-          child: Text("Food Menu", style: TextStyle(
-            fontWeight: FontWeight.bold, 
-            color: Colors.grey[900],
-            fontSize: 18,
-            ),
-            ),
-        ),
 
-        const SizedBox(height: 10),
-
-        Expanded(
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: foodMenu.length,
-            itemBuilder: (context, index) => FoodTile(
-              food: foodMenu[index],
-              onTap: () => navigateToFoodDetails(index),
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 25),
-        
-        //Popular food
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.grey[100],
-            borderRadius: BorderRadius.circular(20),
-          ),
-          margin: const EdgeInsets.only(left: 25, right: 25, bottom: 25),
-          padding: const EdgeInsets.all(20),
-          child: Row(children: [
-            //image
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Image.asset(
-                  'lib/Front-end/images/salmon_sushi.png',
-                  height: 100,
+          const SizedBox(height: 25),
+          //menu list
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 200),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 25.0),
+              child: Text(
+                "Food Menu",
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[900],
+                  fontSize: 18,
                 ),
-                
-                const SizedBox(width: 20),
-                
-                //name and price
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          SizedBox(
+            height: 280,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: foodMenu.isEmpty
+                  ? Center(
+                      key: const ValueKey('empty'),
+                      child: Text(
+                        'No menu matches "$searchQuery"',
+                        style: TextStyle(color: Colors.grey[700]),
+                      ),
+                    )
+                  : ListView.builder(
+                      key: const ValueKey('list'),
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(right: 25),
+                      itemCount: foodMenu.length,
+                      itemBuilder: (context, index) {
+                        final food = foodMenu[index];
+                        final heroTag = 'menu-${food.name}';
+                        // Keyed by food so dishes that reappear after a
+                        // search slide in again instead of popping in.
+                        return FadeSlideIn(
+                          key: ValueKey(food.name),
+                          delay: Duration(milliseconds: 250 + index * 100),
+                          from: const Offset(0.3, 0),
+                          child: FoodTile(
+                            food: food,
+                            heroTag: heroTag,
+                            onTap: () =>
+                                navigateToFoodDetails(food, heroTag: heroTag),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ),
+
+          const SizedBox(height: 25),
+
+          //Popular food
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 500),
+            child: PressableScale(
+              onTap: () => navigateToFoodDetails(
+                popularFood,
+                heroTag: 'popular-${popularFood.name}',
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                margin: const EdgeInsets.symmetric(horizontal: 25),
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    //name
-                    Text('Salmon Sushi', style: GoogleFonts.dmSerifDisplay(fontSize: 18),
-                    ),  
-                
-                    const SizedBox(height: 10),
-                
-                    //price
-                    Text('\$21.00', 
-                    style: TextStyle(
-                      color: Colors.grey[700]),
+                    Row(
+                      children: [
+                        //image
+                        Hero(
+                          tag: 'popular-${popularFood.name}',
+                          child: Image.asset(
+                            popularFood.imagePath,
+                            height: 100,
+                          ),
+                        ),
+
+                        const SizedBox(width: 20),
+
+                        //name and price
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            //name
+                            Text(
+                              popularFood.name,
+                              style: GoogleFonts.dmSerifDisplay(fontSize: 18),
+                            ),
+
+                            const SizedBox(height: 10),
+
+                            //price
+                            Text(
+                              formatRupiah(popularFood.price),
+                              style: TextStyle(color: Colors.grey[700]),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+
+                    //heart
+                    IconButton(
+                      onPressed: () => shop.toggleFavorite(popularFood),
+                      icon: AnimatedHeart(
+                        isFavorite: shop.isFavorite(popularFood),
+                        size: 28,
+                      ),
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
-
-                //heart
-                const Icon(
-                Icons.favorite_outline,
-                color: Colors.grey, 
-                size:28,
-            ),
-          ],
           ),
-        ),
-      ],
-    ),
+        ],
+      ),
     );
   }
 }

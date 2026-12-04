@@ -20,7 +20,7 @@ class IntroPages extends StatelessWidget {
 
             //Shop Name
             Text(
-              "SUSHI MAN",
+              "TOKYO SUSHI",
               style: GoogleFonts.dmSerifDisplay(
                 fontSize: 28,
                 color: Colors.white,
@@ -54,7 +54,7 @@ class IntroPages extends StatelessWidget {
             
             //subtitle
             Text(
-              "Feel the taste of the most pouplar Japanese food from anywhere and anytime",
+              "Feel the taste of the most popular Japanese food from anywhere and anytime",
                 style: TextStyle(
                   color: Colors.grey[200],
                   height: 2,
